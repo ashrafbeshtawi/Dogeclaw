@@ -1,6 +1,19 @@
 import { execFile } from 'node:child_process';
 import config from '../config.js';
 
+// The only variables a command inherits. The process env holds the Postgres
+// superuser login and the web password/secret; a prompt-injected `env` must
+// not be able to print them.
+const INHERITED_ENV_VARS = ['PATH', 'HOME', 'LANG', 'TERM', 'TZ'];
+
+export function commandEnv(source = process.env) {
+  const env = {};
+  for (const key of INHERITED_ENV_VARS) {
+    if (source[key] !== undefined) env[key] = source[key];
+  }
+  return env;
+}
+
 export function register(registry) {
   registry.register('run_command', {
     type: 'function',
@@ -22,6 +35,7 @@ export function register(registry) {
       execFile('/bin/bash', ['-c', command], {
         timeout,
         cwd: config.paths.files,
+        env: commandEnv(),
         maxBuffer: 1024 * 1024,
       }, (err, stdout, stderr) => {
         // Tell the model when it's looking at partial output — silently
