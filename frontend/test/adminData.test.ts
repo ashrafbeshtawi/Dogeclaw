@@ -56,9 +56,9 @@ test('cronSortValue falls back to run_at for one-shots with no expression', () =
 test('cronMatchesFilter searches every field it claims to', () => {
   const j = job({
     agent_name: 'Ops', prompt: 'send the report', description: 'daily digest', expression: '0 9 * * *',
-    channel_name: 'alerts', chat_id: '748203222', session_id: 'tg-abc', timezone: 'Europe/Berlin',
+    channel_name: 'alerts', chat_id: '123456789', session_id: 'tg-abc', timezone: 'Europe/Berlin',
   });
-  for (const q of ['', 'report', 'digest', '748203222', 'berlin', 'alerts']) assert.equal(cronMatchesFilter(j, q), true, q);
+  for (const q of ['', 'report', 'digest', '123456789','berlin', 'alerts']) assert.equal(cronMatchesFilter(j, q), true, q);
   assert.equal(cronMatchesFilter(j, 'nothing-matches-this'), false);
 });
 

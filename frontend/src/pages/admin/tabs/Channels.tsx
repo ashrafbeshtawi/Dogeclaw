@@ -66,7 +66,8 @@ export function Channels({ data, reload }: TabProps) {
         <input type="text" id="channelToken" name="channelToken" placeholder="123456:ABC-DEF..." defaultValue={channel?.token ?? ''} />
         <div className="field-hint" id="webhookHint"><WebhookHint config={config} channel={channel} /></div>
         <label>Allowed Users (comma-separated Telegram user IDs)</label>
-        <input type="text" id="channelUsers" name="channelUsers" placeholder="748203222" defaultValue={channel?.allowed_users?.join(',') ?? ''} />
+        <input type="text" id="channelUsers" name="channelUsers" placeholder="123456789,987654321" defaultValue={channel?.allowed_users?.join(',') ?? ''} />
+        <div className="field-hint">Only these users get answers. Empty means nobody is allowed. Messages from other users are ignored and their id is written to the log, so you can copy it here.</div>
         <label>Response Mode</label>
         <select id="channelMode" name="channelMode" defaultValue={channel?.response_mode ?? 'immediate'}>
           <option value="immediate">Immediate</option><option value="periodic">Periodic</option>
