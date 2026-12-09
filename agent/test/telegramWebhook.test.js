@@ -51,7 +51,8 @@ const { TelegramManager } = await import('../src/channels/telegram.js');
 function channel(overrides) {
   return {
     id: 1, name: 'main', type: 'telegram', enabled: true, token: 'token-a', webhook_id: 'hook-1',
-    agent_id: 1, agent_name: 'Doge', allowed_users: null, response_mode: 'immediate', accepts: ['text'],
+    // An empty allowlist denies everyone, so the test user 7 is listed.
+    agent_id: 1, agent_name: 'Doge', allowed_users: ['7'], response_mode: 'immediate', accepts: ['text'],
     ...overrides,
   };
 }
