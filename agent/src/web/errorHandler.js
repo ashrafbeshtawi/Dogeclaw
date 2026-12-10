@@ -1,3 +1,5 @@
+import { ValidationError } from '../lib/assertFields.js';
+
 // Last error middleware in the chain. index.js mounts it after Sentry's
 // handler (which passes every error on), so reporting still sees all of them.
 //
@@ -15,6 +17,7 @@ const PG_CLIENT_ERROR_STATUS = {
 
 export function jsonErrorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
+  if (err instanceof ValidationError) return res.status(400).json({ error: err.message });
   const status = PG_CLIENT_ERROR_STATUS[err?.code];
   if (status) return res.status(status).json({ error: err.detail || err.message });
   console.error(`[web] ${req.method} ${req.originalUrl}:`, err);
