@@ -14,7 +14,7 @@ import { join } from 'node:path';
 const workspace = await mkdtemp(join(tmpdir(), 'dogeclaw-exec-test-'));
 process.env.DOGECLAW_WORKSPACE = workspace;
 
-const { register } = await import('../src/tools/exec.js');
+const { register, commandEnv } = await import('../src/tools/exec.js');
 const { ToolRegistry } = await import('../src/tools/index.js');
 const config = (await import('../src/config.js')).default;
 await mkdir(config.paths.files, { recursive: true });
@@ -49,6 +49,31 @@ test('stderr over 5k chars is sliced and flagged', async () => {
   const res = await run({ command: 'head -c 9000 /dev/zero | tr "\\0" b >&2' });
   assert.equal(res.stderr.length, 5000);
   assert.equal(res.stderrTruncated, true);
+});
+
+test('commands do not see database or web secrets', async () => {
+  process.env.POSTGRES_USER = 'super';
+  process.env.POSTGRES_PASSWORD = 'pg-secret';
+  process.env.DOGECLAW_WEB_PASSWORD = 'web-secret';
+  process.env.DOGECLAW_WEB_SECRET = 'cookie-secret';
+  try {
+    const res = await run({ command: 'env' });
+    assert.equal(res.exitCode, 0);
+    for (const key of ['POSTGRES_USER', 'POSTGRES_PASSWORD', 'DOGECLAW_WEB_PASSWORD', 'DOGECLAW_WEB_SECRET', 'DOGECLAW_WORKSPACE']) {
+      assert.ok(!res.stdout.includes(`${key}=`), `${key} leaked into the command env`);
+    }
+    assert.match(res.stdout, /^PATH=/m);
+  } finally {
+    delete process.env.POSTGRES_USER;
+    delete process.env.POSTGRES_PASSWORD;
+    delete process.env.DOGECLAW_WEB_PASSWORD;
+    delete process.env.DOGECLAW_WEB_SECRET;
+  }
+});
+
+test('commandEnv keeps only the allowlisted variables', () => {
+  const env = commandEnv({ PATH: '/bin', HOME: '/root', LANG: 'C.UTF-8', POSTGRES_PASSWORD: 'x', DOGECLAW_WEB_SECRET: 'y' });
+  assert.deepEqual(env, { PATH: '/bin', HOME: '/root', LANG: 'C.UTF-8' });
 });
 
 test('timeout kill is flagged as timedOut', async () => {
