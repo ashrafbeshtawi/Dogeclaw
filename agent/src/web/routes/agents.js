@@ -1,6 +1,7 @@
 import express from 'express';
 import { adminQuery as query } from '../../db/pool.js';
 import { reloadTelegram } from '../managers.js';
+import { assertFields } from '../../lib/assertFields.js';
 
 // Mounted under /api behind authMiddleware in server.js; no per-route guards needed.
 export function agentsRoutes() {
@@ -18,8 +19,8 @@ export function agentsRoutes() {
   // is_admin grants the admin ("god") tool set — see tools/admin.js. Only
   // this operator-facing API can set it; the admin tools never do.
   router.post('/agents', async (req, res) => {
+    assertFields(req.body, ['name']);
     const { name, system_prompt, model_id, is_admin } = req.body;
-    if (!name) return res.status(400).json({ error: 'name required' });
     const result = await query(
       'INSERT INTO agents (name, system_prompt, model_id, is_admin) VALUES ($1, $2, $3, $4) RETURNING *',
       [name, system_prompt || '', model_id || null, is_admin === true],

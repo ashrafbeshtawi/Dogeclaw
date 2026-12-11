@@ -1,5 +1,6 @@
 import express from 'express';
 import { adminQuery as query } from '../../db/pool.js';
+import { assertFields } from '../../lib/assertFields.js';
 
 // Mounted under /api behind authMiddleware in server.js; no per-route guards needed.
 export function skillsRoutes() {
@@ -18,8 +19,8 @@ export function skillsRoutes() {
   });
 
   router.post('/skills', async (req, res) => {
+    assertFields(req.body, ['name']);
     const { name, description, content, agent_ids } = req.body;
-    if (!name) return res.status(400).json({ error: 'name required' });
     const result = await query(
       'INSERT INTO skills (name, description, content) VALUES ($1, $2, $3) RETURNING *',
       [name, description || '', content || ''],
