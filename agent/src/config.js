@@ -1,6 +1,10 @@
 import { buildDatabaseUrls } from './lib/databaseUrls.js';
+import { withSecrets } from './lib/secrets.js';
 
-const env = process.env;
+// POSTGRES_PASSWORD, DOGECLAW_WEB_PASSWORD and DOGECLAW_WEB_SECRET are read
+// from <NAME>_FILE when set, so they need not be in the process environment
+// (see lib/secrets.js).
+const env = withSecrets(process.env);
 
 const config = {
   ollama: {

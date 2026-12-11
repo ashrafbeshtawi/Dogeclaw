@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import config from '../config.js';
+import { resolveCommandUser } from '../lib/commandUser.js';
 
-// The only variables a command inherits. The process env holds the Postgres
-// superuser login and the web password/secret; a prompt-injected `env` must
-// not be able to print them.
+// The only variables a command inherits. The process env may hold the
+// Postgres superuser login and the web password/secret; a prompt-injected
+// `env` must not be able to print them.
 const INHERITED_ENV_VARS = ['PATH', 'HOME', 'LANG', 'TERM', 'TZ'];
 
 export function commandEnv(source = process.env) {
@@ -12,6 +13,14 @@ export function commandEnv(source = process.env) {
     if (source[key] !== undefined) env[key] = source[key];
   }
   return env;
+}
+
+// execFile options for a command: the allowlisted env, and when a command
+// user is set its uid/gid and home directory (see lib/commandUser.js).
+export function commandOptions(user, source = process.env) {
+  const env = commandEnv(source);
+  if (!user) return { env };
+  return { env: { ...env, HOME: user.home, USER: user.name }, uid: user.uid, gid: user.gid };
 }
 
 export function register(registry) {
@@ -31,11 +40,17 @@ export function register(registry) {
     },
   }, async ({ command, timeout_ms }) => {
     const timeout = Math.min(timeout_ms || 30000, 120000);
+    let user;
+    try {
+      user = resolveCommandUser();
+    } catch (err) {
+      return { error: err.message, exitCode: 1 };
+    }
     return new Promise((resolve) => {
       execFile('/bin/bash', ['-c', command], {
         timeout,
         cwd: config.paths.files,
-        env: commandEnv(),
+        ...commandOptions(user),
         maxBuffer: 1024 * 1024,
       }, (err, stdout, stderr) => {
         // Tell the model when it's looking at partial output — silently

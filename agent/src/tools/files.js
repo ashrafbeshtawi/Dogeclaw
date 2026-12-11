@@ -1,6 +1,20 @@
 import { readFile, writeFile, appendFile, readdir, unlink, mkdir, stat } from 'node:fs/promises';
 import { join, resolve, relative } from 'node:path';
 import config from '../config.js';
+import { handOver, resolveCommandUser } from '../lib/commandUser.js';
+
+// Files the agent writes go to the user shell commands run as, so a command
+// can edit or delete them too. No command user (or none that exists): leave
+// them as they are.
+async function handOverToCommandUser(target) {
+  let user;
+  try {
+    user = resolveCommandUser();
+  } catch {
+    return;
+  }
+  await handOver(target, config.paths.files, user);
+}
 
 function safePath(userPath) {
   const resolved = resolve(config.paths.files, userPath);
@@ -41,11 +55,13 @@ export function register(registry) {
       case 'write': {
         await mkdir(join(target, '..'), { recursive: true });
         await writeFile(target, content || '', 'utf-8');
+        await handOverToCommandUser(target);
         return { written: true, path };
       }
       case 'append': {
         await mkdir(join(target, '..'), { recursive: true });
         await appendFile(target, content || '', 'utf-8');
+        await handOverToCommandUser(target);
         return { appended: true, path };
       }
       case 'list': {
