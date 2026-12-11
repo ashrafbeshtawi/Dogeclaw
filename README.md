@@ -76,7 +76,24 @@ The script is idempotent — re-running it leaves existing rows alone (or just r
 
 For real deployments. Drop the agent image into your own `docker-compose.yml` (or k8s manifest) alongside any Postgres 16+ instance, set the env vars, and you're done. SQL migrations run inside the agent container on boot — no separate migrations service needed.
 
+The three secrets (Postgres password, web password, web cookie secret) are passed as **files**, not environment variables: anything running as root in the container can read the agent's environment from `/proc/1/environ`. Create them once on the host, readable only by their owner:
+
+```bash
+mkdir -p secrets && umask 077
+printf '%s' "$DB_PASSWORD" > secrets/postgres_password   # the same password Postgres gets
+printf '%s' 'your-web-password' > secrets/web_password
+openssl rand -hex 32 > secrets/web_secret
+chmod 600 secrets/*
+```
+
+The Postgres container keeps its password in its own environment: it is a different container, so the agent's commands can't read it, and the postgres image reads `POSTGRES_PASSWORD_FILE` after dropping to its own user, which can't open a `chmod 600` file.
+
 ```yaml
+secrets:
+  postgres_password: { file: ./secrets/postgres_password }
+  web_password: { file: ./secrets/web_password }
+  web_secret: { file: ./secrets/web_secret }
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -93,6 +110,7 @@ services:
 
   dogeclaw:
     image: ghcr.io/ashrafbeshtawi/dogeclaw:v2.0.1
+    secrets: [postgres_password, web_password, web_secret]
     environment:
       # Postgres — the agent derives the two connection URLs (admin and
       # restricted-role) from these primitives. POSTGRES_HOST / POSTGRES_PORT
@@ -101,12 +119,12 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       POSTGRES_USER: admin
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: dogeclaw
       # Web UI auth
       DOGECLAW_WEB_USER: admin
-      DOGECLAW_WEB_PASSWORD: ${WEB_PASSWORD}
-      DOGECLAW_WEB_SECRET: ${WEB_SECRET}    # openssl rand -hex 32
+      DOGECLAW_WEB_PASSWORD_FILE: /run/secrets/web_password
+      DOGECLAW_WEB_SECRET_FILE: /run/secrets/web_secret
       # Optional: local LLM backend
       DOGECLAW_OLLAMA_URL: ""
       # Optional: Telegram in prod (set to 'webhook' + provide a public URL)
@@ -122,6 +140,10 @@ services:
 volumes:
   postgres_data:
 ```
+
+`docker exec <agent> cat /proc/1/environ` then shows none of the three secrets. Shell commands the agent runs (`run_command`) run as the unprivileged `sandbox` user (uid 10001), which can read neither the agent's `/proc/<pid>/environ` nor the secret files (as long as they are `chmod 600` and owned by another uid on the host). The entrypoint gives `sandbox` the workspace `files/` directory, the commands' working directory; files the agent writes there are handed to it too. Set `DOGECLAW_COMMAND_USER=root` to run commands as the agent again (e.g. for `apt-get install`), at the cost of that protection. MCP stdio servers still run as the agent.
+
+The plain `POSTGRES_PASSWORD`, `DOGECLAW_WEB_PASSWORD` and `DOGECLAW_WEB_SECRET` variables still work (the local-dev compose uses them), but put the secrets back into the environment.
 
 On boot, the agent applies any pending SQL migrations (connecting with the credentials above) and creates a restricted `dogeclaw` Postgres role with a fixed password (`dogeclaw-agent-pw`). The agent connects with this restricted role for its `db_*` tools, while admin operations use the `POSTGRES_USER` you set above. Multi-replica deploys are safe — a Postgres advisory lock serializes the migration step across replicas.
 
@@ -144,16 +166,19 @@ The `dogeclaw` Postgres role is created with a default, well-known password (`do
 | `POSTGRES_HOST` | no | `postgres` | DB host the agent connects to |
 | `POSTGRES_PORT` | no | `5432` | DB port |
 | `POSTGRES_USER` | yes | `admin` | Admin/superuser name (also runs migrations) |
-| `POSTGRES_PASSWORD` | yes | `changeme` | Admin password |
+| `POSTGRES_PASSWORD_FILE` | yes¹ | — | File holding the admin password |
 | `POSTGRES_DB` | yes | `dogeclaw` | Database name |
 | `DOGECLAW_WEB_USER` | yes | `admin` | Web UI login |
-| `DOGECLAW_WEB_PASSWORD` | yes | `changeme` | Web UI password |
-| `DOGECLAW_WEB_SECRET` | yes | — | Session secret (`openssl rand -hex 32`) |
+| `DOGECLAW_WEB_PASSWORD_FILE` | yes¹ | — | File holding the web UI password |
+| `DOGECLAW_WEB_SECRET_FILE` | yes¹ | — | File holding the session secret (`openssl rand -hex 32`) |
+| `DOGECLAW_COMMAND_USER` | no | `sandbox` | User `run_command` runs shell commands as; empty or `root` = as the agent |
 | `DOGECLAW_PORT` | no | `3000` | HTTP port |
 | `DOGECLAW_OLLAMA_URL` | no | — | Base URL of an Ollama instance for local models |
 | `DOGECLAW_TELEGRAM_MODE` | no | `polling` | `polling` or `webhook` |
 | `DOGECLAW_WEBHOOK_URL` | no | — | Public base URL when using `webhook` mode |
 | `SENTRY_DSN` | no | — | DSN of a Sentry-compatible project (e.g. GlitchTip); blank disables error reporting |
+
+¹ Or the plain variable without `_FILE` (`POSTGRES_PASSWORD`, default `changeme`; `DOGECLAW_WEB_PASSWORD`, default `changeme`; `DOGECLAW_WEB_SECRET`), which keeps the secret in the container's environment. A missing or empty `_FILE` stops the agent at startup; a file readable by every user is logged as a warning.
 
 Model API keys (OpenRouter, Google Gemini, etc.) are configured per-model **at runtime via the admin UI**, not via env vars.
 
