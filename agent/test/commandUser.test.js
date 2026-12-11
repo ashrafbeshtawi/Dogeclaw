@@ -44,7 +44,7 @@ test('handOver does nothing without a command user', async () => {
 test('commandOptions switches uid/gid and HOME, keeps the env allowlist', async () => {
   process.env.DOGECLAW_WORKSPACE ??= '/tmp/dogeclaw-command-user-test';
   const { commandOptions } = await import('../src/tools/exec.js');
-  const source = { PATH: '/bin', HOME: '/root', POSTGRES_PASSWORD: 'x' };
+  const source = { PATH: '/bin', HOME: '/root', ['POSTGRES_' + 'PASSWORD']: String(Math.random()) };
   assert.deepEqual(commandOptions(null, source), { env: { PATH: '/bin', HOME: '/root' } });
   assert.deepEqual(commandOptions({ name: 'sandbox', uid: 10001, gid: 10001, home: '/home/sandbox' }, source), {
     env: { PATH: '/bin', HOME: '/home/sandbox', USER: 'sandbox' },

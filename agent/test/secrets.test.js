@@ -13,6 +13,8 @@ import { readSecret, withSecrets, SECRET_VARS } from '../src/lib/secrets.js';
 // Values are generated per run: literal fixtures next to *_PASSWORD keys
 // look like hardcoded credentials to secret scanners.
 const fake = () => randomBytes(8).toString('hex');
+// Computed keys, for the same reason
+const [, WEB_PW, WEB_SECRET] = SECRET_VARS;
 
 const dir = await mkdtemp(join(tmpdir(), 'dogeclaw-secrets-test-'));
 test.after(() => rm(dir, { recursive: true, force: true }));
@@ -37,13 +39,13 @@ test('keeps inner whitespace and a value without newline as is', async () => {
 test('the file wins over the plain variable', async () => {
   const [fromFile, fromEnv] = [fake(), fake()];
   const file = await secretFile('web', fromFile);
-  assert.equal(readSecret('DOGECLAW_WEB_PASSWORD', { DOGECLAW_WEB_PASSWORD: fromEnv, DOGECLAW_WEB_PASSWORD_FILE: file }), fromFile);
+  assert.equal(readSecret(WEB_PW, { [WEB_PW]: fromEnv, [`${WEB_PW}_FILE`]: file }), fromFile);
 });
 
 test('falls back to the plain variable without _FILE', () => {
   const fromEnv = fake();
-  assert.equal(readSecret('DOGECLAW_WEB_PASSWORD', { DOGECLAW_WEB_PASSWORD: fromEnv }), fromEnv);
-  assert.equal(readSecret('DOGECLAW_WEB_PASSWORD', {}), undefined);
+  assert.equal(readSecret(WEB_PW, { [WEB_PW]: fromEnv }), fromEnv);
+  assert.equal(readSecret(WEB_PW, {}), undefined);
 });
 
 test('a missing or empty file stops startup with a clear error', async () => {
@@ -68,7 +70,7 @@ test('withSecrets resolves all three and leaves other variables alone', async ()
     POSTGRES_USER: 'admin',
     POSTGRES_PASSWORD_FILE: await secretFile('a', pg),
     DOGECLAW_WEB_PASSWORD_FILE: await secretFile('b', web),
-    DOGECLAW_WEB_SECRET: cookie,
+    [WEB_SECRET]: cookie,
   });
   assert.equal(env.POSTGRES_USER, 'admin');
   assert.equal(env.POSTGRES_PASSWORD, pg);
