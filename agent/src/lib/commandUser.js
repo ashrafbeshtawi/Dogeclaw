@@ -9,7 +9,7 @@
 // run as root it cannot switch users, and commands run as the agent.
 
 import { readFileSync } from 'node:fs';
-import { chown } from 'node:fs/promises';
+import { lchown } from 'node:fs/promises';
 import { dirname, relative } from 'node:path';
 
 export const DEFAULT_COMMAND_USER = 'sandbox';
@@ -47,9 +47,10 @@ export function resolveCommandUser({
 
 // Gives a file the agent wrote in the workspace (and the directories between
 // it and the workspace root) to the command user, so commands can change it.
+// lchown: a link a command swapped in is re-owned itself, its target is not.
 export async function handOver(path, root, user) {
   if (!user) return;
   for (let p = path; relative(root, p) && !relative(root, p).startsWith('..'); p = dirname(p)) {
-    await chown(p, user.uid, user.gid);
+    await lchown(p, user.uid, user.gid);
   }
 }

@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir, writeFile, readFile, readdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -75,6 +75,52 @@ test('path traversal outside the workspace is blocked', async () => {
 
 test('".." segments that stay inside the workspace are allowed', async () => {
   assert.deepEqual(await run({ operation: 'read', path: 'a/../notes.md' }), { content: 'hello' });
+});
+
+// The files directory belongs to the command user, so a command can plant
+// symlinks in it; file_operation runs as root and must not follow them out.
+test('symlinks out of the workspace are refused, nothing outside is touched', async () => {
+  const outside = await mkdtemp(join(tmpdir(), 'dogeclaw-files-outside-'));
+  try {
+    const files = join(workspace, 'files');
+    await mkdir(files, { recursive: true });
+    await writeFile(join(outside, 'secret'), 'top secret');
+    await symlink(join(outside, 'secret'), join(files, 'leak'));
+    await symlink(outside, join(files, 'outdir'));
+    await symlink(join(outside, 'planted'), join(files, 'dangling'));
+
+    const refused = { error: 'Path leaves the workspace through a symlink' };
+    assert.deepEqual(await run({ operation: 'read', path: 'leak' }), refused);
+    assert.deepEqual(await run({ operation: 'write', path: 'leak', content: 'x' }), refused);
+    assert.deepEqual(await run({ operation: 'append', path: 'leak', content: 'x' }), refused);
+    assert.deepEqual(await run({ operation: 'read', path: 'outdir/secret' }), refused);
+    assert.deepEqual(await run({ operation: 'write', path: 'outdir/new.txt', content: 'x' }), refused);
+    assert.deepEqual(await run({ operation: 'write', path: 'outdir/sub/new.txt', content: 'x' }), refused);
+    assert.deepEqual(await run({ operation: 'list', path: 'outdir' }), refused);
+    assert.deepEqual(await run({ operation: 'delete', path: 'outdir/secret' }), refused);
+    assert.deepEqual(await run({ operation: 'write', path: 'dangling', content: 'x' }), refused);
+    assert.deepEqual(await run({ operation: 'write', path: 'dangling/new.txt', content: 'x' }), refused);
+
+    assert.equal(await readFile(join(outside, 'secret'), 'utf8'), 'top secret');
+    assert.deepEqual((await readdir(outside)).sort(), ['secret']);
+
+    // Deleting the link itself is fine: it removes the link, not the target.
+    assert.deepEqual(await run({ operation: 'delete', path: 'leak' }), { deleted: true, path: 'leak' });
+    assert.equal(await readFile(join(outside, 'secret'), 'utf8'), 'top secret');
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test('symlinks that stay inside the workspace still work', async () => {
+  const files = join(workspace, 'files');
+  await run({ operation: 'write', path: 'real.txt', content: 'inside' });
+  await symlink(join(files, 'real.txt'), join(files, 'alias.txt'));
+  await symlink(join(files, 'a'), join(files, 'adir'));
+  assert.deepEqual(await run({ operation: 'read', path: 'alias.txt' }), { content: 'inside' });
+  await run({ operation: 'append', path: 'alias.txt', content: '!' });
+  assert.deepEqual(await run({ operation: 'read', path: 'real.txt' }), { content: 'inside!' });
+  assert.deepEqual(await run({ operation: 'read', path: 'adir/b/c.txt' }), { content: 'deep' });
 });
 
 test('unknown operation returns an error', async () => {
