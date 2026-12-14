@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findPasswdUser, resolveCommandUser, handOver } from '../src/lib/commandUser.js';
+import { findPasswdUser, resolveCommandUser } from '../src/lib/commandUser.js';
 
 const passwd = [
   'root:x:0:0:root:/root:/bin/bash',
@@ -35,25 +35,6 @@ test('a missing user is an error, never a silent fallback to root', () => {
 
 test('not running as root: commands run as the agent', () => {
   assert.equal(resolveCommandUser({ env: {}, isRoot: false, readPasswd: () => { throw new Error('not read'); } }), null);
-});
-
-test('handOver does nothing without a command user', async () => {
-  await handOver('/does/not/exist', '/does', null);
-});
-
-// A dangling link: chown would follow it and fail with ENOENT, lchown changes
-// the link itself. Uses our own uid/gid, so it runs without root.
-test('handOver re-owns a link itself, never follows it', async () => {
-  const { mkdtemp, rm, symlink } = await import('node:fs/promises');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const root = await mkdtemp(join(tmpdir(), 'dogeclaw-handover-test-'));
-  try {
-    await symlink(join(root, 'nowhere'), join(root, 'link'));
-    await handOver(join(root, 'link'), root, { uid: process.getuid(), gid: process.getgid() });
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
 });
 
 test('commandOptions switches uid/gid and HOME, keeps the env allowlist', async () => {

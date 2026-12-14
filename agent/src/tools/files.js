@@ -1,28 +1,13 @@
-import { open, readdir, unlink, mkdir, stat, lstat, realpath } from 'node:fs/promises';
-import { constants } from 'node:fs';
-import { basename, dirname, isAbsolute, join, resolve, relative, sep } from 'node:path';
+import { spawn } from 'node:child_process';
+import { mkdir, realpath } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import config from '../config.js';
-import { handOver, resolveCommandUser } from '../lib/commandUser.js';
+import { resolveCommandUser } from '../lib/commandUser.js';
+import { isInside, runFileOperation } from '../lib/fileOps.js';
 
-const { O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC, O_APPEND, O_NOFOLLOW } = constants;
-
-// Files the agent writes go to the user shell commands run as, so a command
-// can edit or delete them too. No command user (or none that exists): leave
-// them as they are.
-async function handOverToCommandUser(target, root) {
-  let user;
-  try {
-    user = resolveCommandUser();
-  } catch {
-    return;
-  }
-  await handOver(target, root, user);
-}
-
-function isInside(root, path) {
-  const rel = relative(root, path);
-  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-}
+const WORKER = fileURLToPath(new URL('../lib/fileWorker.js', import.meta.url));
+const WORKER_TIMEOUT_MS = 30000;
 
 function safePath(userPath) {
   const resolved = resolve(config.paths.files, userPath);
@@ -30,65 +15,65 @@ function safePath(userPath) {
   return resolved;
 }
 
-// The workspace files directory belongs to the command user, so a command can
-// plant symlinks in it (`ln -s /run/secrets/x files/x`). The text check in
-// safePath does not see those; this resolves the real path of the target (or
-// of its nearest existing ancestor, for a file that does not exist yet) and
-// refuses anything that leaves the real workspace root.
-async function realInside(target, root) {
-  let existing = target;
-  for (;;) {
-    try {
-      const real = await realpath(existing);
-      if (!isInside(root, real)) throw new Error('Path leaves the workspace through a symlink');
-      return existing === target ? real : join(real, relative(existing, target));
-    } catch (err) {
-      if (err.code !== 'ENOENT' || existing === root) throw err;
-      // ENOENT for an entry that is there: a dangling link, maybe to a place
-      // outside the workspace that mkdir/open would create.
-      if (await lstat(existing).then(() => true, () => false)) {
-        throw new Error('Path leaves the workspace through a symlink');
-      }
-      existing = dirname(existing);
-    }
-  }
-}
-
 async function workspaceRoot() {
   await mkdir(config.paths.files, { recursive: true });
   return realpath(config.paths.files);
 }
 
-// Resolves the parent for a new or overwritten file: creates the missing
-// directories, then checks the real parent again (a command may have swapped
-// a directory for a link in between). The last component is opened with
-// O_NOFOLLOW, so a link put there after this check is refused, not followed.
-async function writableTarget(target, root) {
-  const real = await realInside(target, root);
-  await mkdir(dirname(real), { recursive: true });
-  const realParent = await realInside(dirname(real), root);
-  return join(realParent, basename(real));
+// spawn options for the worker: the command user's uid/gid and no inherited
+// environment (the agent's env may hold passwords).
+export function workerOptions(user) {
+  return { uid: user.uid, gid: user.gid, env: {}, cwd: '/', stdio: ['pipe', 'pipe', 'pipe'] };
 }
 
-async function readNoFollow(path) {
-  const fh = await open(path, O_RDONLY | O_NOFOLLOW);
+// Runs the operation in lib/fileWorker.js as `user`. Commands run as that
+// user and own the files directory, so they can swap a directory for a link
+// at any moment (a background loop outlives run_command); a check in this
+// root process followed by an open can always lose that race. As the command
+// user the open cannot reach anything the command could not reach itself.
+export function runAsUser(user, request) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(process.execPath, [WORKER], workerOptions(user));
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => child.kill('SIGKILL'), WORKER_TIMEOUT_MS);
+    child.stdout.setEncoding('utf8').on('data', d => { stdout += d; });
+    child.stderr.setEncoding('utf8').on('data', d => { stderr += d.slice(0, 2000); });
+    child.on('error', err => { clearTimeout(timer); reject(err); });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      let reply;
+      try {
+        reply = JSON.parse(stdout);
+      } catch {
+        reject(new Error(`file worker failed (${signal || `exit ${code}`}): ${stderr.trim() || 'no output'}`));
+        return;
+      }
+      if (reply.error !== undefined) {
+        const err = new Error(reply.error);
+        if (reply.code) err.code = reply.code;
+        reject(err);
+      } else {
+        resolvePromise(reply.result);
+      }
+    });
+    child.stdin.on('error', () => {}); // a worker that died early is reported on close
+    child.stdin.end(JSON.stringify(request));
+  });
+}
+
+// The command user when there is one. A configured user that does not exist
+// means run_command refuses to run at all, so nothing can race the checks;
+// the operation then runs in this process like it does without a command user.
+function commandUserOrNull() {
   try {
-    return await fh.readFile('utf-8');
-  } finally {
-    await fh.close();
+    return resolveCommandUser();
+  } catch {
+    return null;
   }
 }
 
-async function writeNoFollow(path, content, flags) {
-  const fh = await open(path, O_WRONLY | O_CREAT | O_NOFOLLOW | flags, 0o666);
-  try {
-    await fh.writeFile(content, 'utf-8');
-  } finally {
-    await fh.close();
-  }
-}
-
-export function register(registry) {
+export function register(registry, { commandUser = commandUserOrNull } = {}) {
   registry.register('file_operation', {
     type: 'function',
     function: {
@@ -105,51 +90,31 @@ export function register(registry) {
       },
     },
   }, async ({ operation, path, content }) => {
+    if (!['read', 'write', 'append', 'list', 'delete'].includes(operation)) {
+      return { error: `Unknown operation: ${operation}` };
+    }
     const target = safePath(path);
     const root = await workspaceRoot();
+    const user = commandUser();
+    const request = { operation, target, root, content };
+    const res = user ? await runAsUser(user, request) : await runFileOperation(request);
 
     switch (operation) {
-      case 'read': {
-        const data = await readNoFollow(await realInside(target, root));
+      case 'read':
         // Flag sliced reads — silently cut content is indistinguishable
         // from a file that ends there.
         return {
-          content: data.slice(0, 50000),
-          ...(data.length > 50000 && { truncated: true, totalChars: data.length }),
+          content: res.data.slice(0, 50000),
+          ...(res.data.length > 50000 && { truncated: true, totalChars: res.data.length }),
         };
-      }
-      case 'write': {
-        const real = await writableTarget(target, root);
-        await writeNoFollow(real, content || '', O_TRUNC);
-        await handOverToCommandUser(real, root);
+      case 'write':
         return { written: true, path };
-      }
-      case 'append': {
-        const real = await writableTarget(target, root);
-        await writeNoFollow(real, content || '', O_APPEND);
-        await handOverToCommandUser(real, root);
+      case 'append':
         return { appended: true, path };
-      }
-      case 'list': {
-        const real = await realInside(target, root);
-        const info = await stat(real);
-        if (!info.isDirectory()) return { error: 'Not a directory' };
-        const entries = await readdir(real, { withFileTypes: true });
-        return {
-          entries: entries.map(e => ({
-            name: e.name,
-            type: e.isDirectory() ? 'dir' : 'file',
-          })),
-        };
-      }
-      case 'delete': {
-        // unlink removes a link itself, never its target; the parent must
-        // still be real and inside the workspace.
-        await unlink(join(await realInside(dirname(target), root), basename(target)));
+      case 'list':
+        return res.notDirectory ? { error: 'Not a directory' } : { entries: res.entries };
+      case 'delete':
         return { deleted: true, path };
-      }
-      default:
-        return { error: `Unknown operation: ${operation}` };
     }
   });
 }

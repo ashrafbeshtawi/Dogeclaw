@@ -127,3 +127,69 @@ test('unknown operation returns an error', async () => {
   assert.deepEqual(await run({ operation: 'chmod', path: 'notes.md' }),
     { error: 'Unknown operation: chmod' });
 });
+
+// With a command user the work runs in lib/fileWorker.js as that user, so a
+// background command swapping a directory for a link between check and open
+// only reaches what the command user may open. Tests run as our own uid/gid
+// (switching users needs root); the worker path is the same.
+const { workerOptions } = await import('../src/tools/files.js');
+const me = { name: 'me', uid: process.getuid(), gid: process.getgid(), home: tmpdir() };
+const regAsUser = new ToolRegistry();
+register(regAsUser, { commandUser: () => me });
+const runAsUser = args => regAsUser.execute('file_operation', args);
+
+test('as command user: write, append, read, list, delete round trip', async () => {
+  assert.deepEqual(await runAsUser({ operation: 'write', path: 'w/x/one.txt', content: 'α' }),
+    { written: true, path: 'w/x/one.txt' });
+  assert.deepEqual(await runAsUser({ operation: 'append', path: 'w/x/one.txt', content: 'β' }),
+    { appended: true, path: 'w/x/one.txt' });
+  assert.deepEqual(await runAsUser({ operation: 'read', path: 'w/x/one.txt' }), { content: 'αβ' });
+  assert.deepEqual(await runAsUser({ operation: 'list', path: 'w' }),
+    { entries: [{ name: 'x', type: 'dir' }] });
+  assert.deepEqual(await runAsUser({ operation: 'list', path: 'w/x/one.txt' }), { error: 'Not a directory' });
+  assert.deepEqual(await runAsUser({ operation: 'delete', path: 'w/x/one.txt' }),
+    { deleted: true, path: 'w/x/one.txt' });
+  assert.match((await runAsUser({ operation: 'read', path: 'w/x/one.txt' })).error, /ENOENT/);
+});
+
+test('as command user: big reads are still sliced and flagged', async () => {
+  await runAsUser({ operation: 'write', path: 'w/big.txt', content: 'y'.repeat(60001) });
+  const res = await runAsUser({ operation: 'read', path: 'w/big.txt' });
+  assert.equal(res.content.length, 50000);
+  assert.equal(res.totalChars, 60001);
+});
+
+test('as command user: traversal and symlinks out are still refused', async () => {
+  const outside = await mkdtemp(join(tmpdir(), 'dogeclaw-files-outside-'));
+  try {
+    const files = join(workspace, 'files');
+    await writeFile(join(outside, 'secret'), 'top secret');
+    await symlink(outside, join(files, 'outdir2'));
+    assert.deepEqual(await runAsUser({ operation: 'read', path: '../../etc/passwd' }),
+      { error: 'Path traversal not allowed' });
+    const refused = { error: 'Path leaves the workspace through a symlink' };
+    assert.deepEqual(await runAsUser({ operation: 'read', path: 'outdir2/secret' }), refused);
+    assert.deepEqual(await runAsUser({ operation: 'write', path: 'outdir2/secret', content: 'x' }), refused);
+    assert.equal(await readFile(join(outside, 'secret'), 'utf8'), 'top secret');
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test('worker gets the command user uid/gid and no inherited env', () => {
+  const opts = workerOptions({ name: 'sandbox', uid: 10001, gid: 10001, home: '/home/sandbox' });
+  assert.equal(opts.uid, 10001);
+  assert.equal(opts.gid, 10001);
+  assert.deepEqual(opts.env, {});
+});
+
+// Proves the operation really goes through a process started as the command
+// user: without root the kernel refuses to start it as another uid, and the
+// tool reports that instead of quietly doing the work as the agent.
+test('as another user without root: refused, nothing written', { skip: process.getuid() === 0 }, async () => {
+  const other = new ToolRegistry();
+  register(other, { commandUser: () => ({ name: 'sandbox', uid: 10001, gid: 10001, home: '/' }) });
+  const res = await other.execute('file_operation', { operation: 'write', path: 'never.txt', content: 'x' });
+  assert.match(res.error, /EPERM/);
+  assert.ok(!(await readdir(join(workspace, 'files'))).includes('never.txt'));
+});
