@@ -15,6 +15,7 @@ test('login page doubles as the landing page', async ({ page }) => {
   await page.goto('/login');
   await expect(page.locator('h1')).toContainText('AI agents');
   await expect(page.locator('.lp-feat')).toHaveCount(6);
+  await expect(page.locator('.lp-actions a.lp-gh')).toHaveAttribute('href', 'https://github.com/ashrafbeshtawi/Dogeclaw');
   // the sign-in form is part of the landing page, not a separate step
   await expect(page.locator('#form input[name="user"]')).toBeVisible();
   await expect(page.locator('#form button[type="submit"]')).toBeVisible();

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dogeclaw">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Install DogeClaw</title>
+    <meta name="description" content="Set up your own DogeClaw in a few steps.">
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/app.css">
+    <link rel="stylesheet" href="/static/landing.css">
+    <style>
+        /* Plain CSS (in-*) like the landing page, so no Tailwind rebuild. */
+        body { min-height: 100vh; }
+        /* column layout so short steps sit in the middle of the screen */
+        .in-wrap { position: relative; z-index: 1; max-width: 46rem; min-height: 100vh; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; display: flex; flex-direction: column; justify-content: center; }
+        .in-home { align-self: center; margin-bottom: 0.5rem; }
+        /* logo.png has wide transparent margins, so the badge shows at about half this width */
+        .in-home img { width: 15rem; }
+
+        .in-panel {
+            padding: 2rem; border-radius: 1.5rem;
+            border: 1px solid rgb(255 255 255 / 0.08);
+            background: linear-gradient(160deg, rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.015));
+            backdrop-filter: blur(10px); box-shadow: 0 30px 80px -30px rgb(220 38 38 / 0.35);
+        }
+        .in-bar { display: flex; gap: 0.4rem; }
+        .in-bar i { flex: 1; height: 4px; border-radius: 999px; background: rgb(255 255 255 / 0.1); transition: background 0.3s ease; }
+        .in-bar i.on { background: linear-gradient(90deg, var(--color-primary), #fb923c); }
+        .in-progress { margin-top: 1rem; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: rgb(255 255 255 / 0.45); }
+
+        .in-step { animation: in-fade 0.35s ease both; }
+        .in-title { margin-top: 0.3rem; font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; color: #fff; outline: none; }
+        .in-lead { margin-top: 0.6rem; line-height: 1.6; color: rgb(255 255 255 / 0.62); }
+        .in-lead a, .in-steps a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+
+        /* choice cards: click one and the next step opens */
+        .in-choices { margin-top: 1.5rem; display: grid; gap: 0.75rem; }
+        .in-choice {
+            display: grid; grid-template-columns: auto 1fr auto; gap: 1rem; align-items: center; width: 100%;
+            padding: 1.1rem 1.2rem; border-radius: 1rem; border: 1px solid rgb(255 255 255 / 0.08);
+            background: rgb(255 255 255 / 0.03); text-align: left; cursor: pointer;
+            transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+        }
+        .in-choice:hover, .in-choice:focus-visible { border-color: var(--color-primary); background: rgb(220 38 38 / 0.06); transform: translateY(-2px); outline: none; }
+        .in-choice:focus-visible { box-shadow: 0 0 0 3px rgb(220 38 38 / 0.35); }
+        .in-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 0.8rem; font-size: 1.5rem; background: rgb(220 38 38 / 0.12); border: 1px solid rgb(220 38 38 / 0.25); }
+        .in-choice b { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 1.05rem; color: #fff; }
+        .in-choice small { display: block; margin-top: 0.2rem; font-size: 0.86rem; line-height: 1.45; color: rgb(255 255 255 / 0.55); }
+        .in-tag { padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; background: linear-gradient(90deg, var(--color-primary), #fb923c); }
+        .in-arrow { font-size: 1.2rem; color: rgb(255 255 255 / 0.35); transition: transform 0.2s ease, color 0.2s ease; }
+        .in-choice:hover .in-arrow, .in-choice:focus-visible .in-arrow { transform: translateX(3px); color: #fff; }
+
+        /* result: numbered steps joined by a line */
+        /* minmax(0, …) keeps long code lines scrolling inside their box instead of widening the page */
+        .in-steps { margin-top: 1.75rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; counter-reset: in; }
+        .in-steps li { position: relative; padding-left: 2.8rem; counter-increment: in; line-height: 1.6; color: rgb(255 255 255 / 0.8); }
+        .in-steps li::before {
+            content: counter(in); position: absolute; left: 0; top: -0.1rem; display: grid; place-items: center;
+            width: 1.9rem; height: 1.9rem; border-radius: 50%; font-size: 0.85rem; font-weight: 800; color: #fff;
+            background: linear-gradient(135deg, var(--color-primary), #fb923c);
+        }
+        .in-steps li:not(:last-child)::after { content: ''; position: absolute; left: calc(0.95rem - 1px); top: 2.2rem; bottom: -1.4rem; width: 2px; background: rgb(255 255 255 / 0.08); }
+        .in-steps code { padding: 0.1rem 0.35rem; border-radius: 0.35rem; background: rgb(255 255 255 / 0.08); color: #fff; font-size: 0.88em; }
+        .in-note { margin-top: 0.5rem; font-size: 0.82rem; color: rgb(255 255 255 / 0.5); }
+
+        .in-code { margin-top: 0.7rem; border-radius: 0.8rem; border: 1px solid rgb(255 255 255 / 0.08); background: rgb(0 0 0 / 0.5); overflow: hidden; }
+        .in-code header { display: flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.5rem 0.4rem 0.9rem; border-bottom: 1px solid rgb(255 255 255 / 0.06); font-size: 0.75rem; color: rgb(255 255 255 / 0.5); }
+        .in-code header span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; }
+        .in-code pre { max-height: 22rem; overflow: auto; padding: 0.9rem 1rem; font-size: 0.8rem; line-height: 1.55; color: #fff; }
+
+        .in-login { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 1rem; margin-top: 0.7rem; padding: 0.8rem 1rem; border-radius: 0.8rem; border: 1px solid rgb(220 38 38 / 0.3); background: rgb(220 38 38 / 0.07); }
+        .in-login dt { color: rgb(255 255 255 / 0.5); }
+        .in-login dd { font-family: ui-monospace, monospace; color: #fff; word-break: break-all; }
+
+        .in-nav { margin-top: 2rem; display: flex; gap: 0.5rem; }
+
+        @keyframes in-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        @media (max-width: 560px) {
+            .in-panel { padding: 1.4rem 1.1rem; }
+            .in-choice { grid-template-columns: auto 1fr; }
+            .in-arrow { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .in-step, .in-choice, .in-arrow, .in-bar i, .login-logo { animation: none; transition: none; }
+        }
+    </style>
+</head>
+<body class="bg-base-200">
+    <div class="lp-bg" aria-hidden="true">
+        <div class="lp-grid"></div>
+        <div class="lp-glow a"></div>
+        <div class="lp-glow b"></div>
+    </div>
+
+    <main class="in-wrap">
+        <a class="in-home" href="/login"><img class="login-logo" src="/static/logo.png" alt="DogeClaw home"></a>
+
+        <div class="in-panel">
+            <div class="in-bar" id="bar"></div>
+            <p class="in-progress" id="progress"></p>
+
+            <section class="in-step" id="step-method">
+                <h1 class="in-title" tabindex="-1"><span class="lp-shine">Install your own DogeClaw</span></h1>
+                <p class="in-lead">All you need is <a href="https://docs.docker.com/get-docker/" target="_blank" rel="noopener">Docker</a>. How do you want to install it?</p>
+                <div class="in-choices">
+                    <button class="in-choice" data-method="image">
+                        <span class="in-icon">🐳</span>
+                        <span><b>Ready-made <span class="in-tag">Recommended</span></b><small>Download one file and start it. Works on your laptop or a server.</small></span>
+                        <span class="in-arrow">→</span>
+                    </button>
+                    <button class="in-choice" data-method="source">
+                        <span class="in-icon">🛠️</span>
+                        <span><b>From source</b><small>Get the code if you want to change it or help build DogeClaw.</small></span>
+                        <span class="in-arrow">→</span>
+                    </button>
+                </div>
+            </section>
+
+            <section class="in-step" id="step-models" hidden>
+                <h2 class="in-title" tabindex="-1">Where should the AI run?</h2>
+                <p class="in-lead">DogeClaw talks to an AI model. You can change this later.</p>
+                <div class="in-choices">
+                    <button class="in-choice" data-models="cloud">
+                        <span class="in-icon">☁️</span>
+                        <span><b>In the cloud <span class="in-tag">Easiest</span></b><small>Use OpenRouter or Google Gemini. You only need an API key, nothing else to install.</small></span>
+                        <span class="in-arrow">→</span>
+                    </button>
+                    <button class="in-choice" data-models="ollama">
+                        <span class="in-icon">💻</span>
+                        <span><b>On my own machine</b><small>Run free models yourself with Ollama. Install Ollama first.</small></span>
+                        <span class="in-arrow">→</span>
+                    </button>
+                </div>
+                <div class="in-nav"><button class="btn btn-ghost" data-back>← Back</button></div>
+            </section>
+
+            <section class="in-step" id="step-result" hidden>
+                <h2 class="in-title" tabindex="-1">You're ready 🎉</h2>
+                <p class="in-lead">Follow these steps.</p>
+                <ol class="in-steps" id="result"></ol>
+                <div class="in-nav">
+                    <button class="btn btn-ghost" data-back>← Back</button>
+                    <a class="btn btn-ghost" href="/install">Start over</a>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        // Generated in the browser and never sent anywhere; fixed per page
+        // load so going back and forth keeps the same values.
+        const hex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+        const secrets = { db: hex(16), web: hex(10), session: hex(32) };
+
+        const $ = (id) => document.getElementById(id);
+        const trail = [];
+        let method = null;
+
+        function showStep(id) {
+            for (const s of document.querySelectorAll('.in-step')) s.hidden = s.id !== id;
+            const total = method === 'source' ? 2 : 3;
+            const at = trail.length;
+            $('bar').replaceChildren(...Array.from({ length: total }, (_, i) => make('i', i <= at ? 'on' : '')));
+            $('progress').textContent = `Step ${at + 1} of ${total}`;
+        }
+
+        // Moves focus to the new heading so keyboard and screen-reader users
+        // land on the step they just opened.
+        function moveTo(id) {
+            showStep(id);
+            $(id).querySelector('.in-title').focus();
+        }
+
+        function goTo(id) {
+            trail.push(document.querySelector('.in-step:not([hidden])').id);
+            moveTo(id);
+        }
+
+        function make(tag, className, html) {
+            const node = document.createElement(tag);
+            if (className) node.className = className;
+            if (html) node.innerHTML = html;
+            return node;
+        }
+
+        function buildCompose(useOllama) {
+            const env = [
+                `POSTGRES_PASSWORD: "${secrets.db}"`,
+                `DOGECLAW_WEB_PASSWORD: "${secrets.web}"`,
+                `DOGECLAW_WEB_SECRET: "${secrets.session}"`,
+            ];
+            // host.docker.internal only resolves by itself on Docker Desktop,
+            // so Linux hosts need the extra_hosts line.
+            if (useOllama) env.push('DOGECLAW_OLLAMA_URL: "http://host.docker.internal:11434"');
+            const hosts = useOllama ? '\n    extra_hosts:\n      - "host.docker.internal:host-gateway"' : '';
+            return `services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: "${secrets.db}"
+      POSTGRES_DB: dogeclaw
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin"]
+      interval: 5s
+      retries: 5
+    restart: unless-stopped
+
+  dogeclaw:
+    image: ghcr.io/ashrafbeshtawi/dogeclaw:latest
+    environment:
+${env.map((line) => '      ' + line).join('\n')}
+    ports:
+      - "3000:3000"
+    volumes:
+      - workspace:/root/agent-workspace
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped${hosts}
+
+volumes:
+  postgres_data:
+  workspace:
+`;
+        }
+
+        // A code box with a title bar: Copy, and Download when it is a file.
+        function codeBox(title, text, fileName) {
+            const header = make('header');
+            const label = make('span');
+            label.textContent = title;
+            header.append(label);
+            if (fileName) {
+                const download = make('a', 'btn btn-xs btn-primary');
+                download.textContent = 'Download';
+                download.download = fileName;
+                download.href = URL.createObjectURL(new Blob([text], { type: 'text/yaml' }));
+                header.append(download);
+            }
+            if (navigator.clipboard) {
+                const copy = make('button', 'btn btn-xs btn-ghost');
+                copy.textContent = 'Copy';
+                copy.addEventListener('click', async () => {
+                    await navigator.clipboard.writeText(text);
+                    copy.textContent = 'Copied ✓';
+                    setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+                });
+                header.append(copy);
+            }
+            const pre = make('pre');
+            pre.textContent = text;
+            const box = make('div', 'in-code');
+            box.append(header, pre);
+            return box;
+        }
+
+        function loginBox(user, password) {
+            const box = make('dl', 'in-login');
+            for (const [term, value] of [['User', user], ['Password', password]]) {
+                const dd = make('dd');
+                dd.textContent = value;
+                box.append(make('dt', null, term), dd);
+            }
+            return box;
+        }
+
+        // Every step text is written here, never taken from visitor input.
+        function step(html, ...parts) {
+            const li = make('li', null, html);
+            li.append(...parts);
+            return li;
+        }
+
+        const signIn = 'Open <a href="http://localhost:3000" target="_blank" rel="noopener">localhost:3000</a> in your browser and sign in:';
+
+        function showResult(models) {
+            const steps = method === 'source' ? [
+                step('Open a terminal and run:', codeBox('Terminal', 'git clone https://github.com/ashrafbeshtawi/Dogeclaw.git\ncd Dogeclaw\ncp .env.example .env\ndocker compose up -d')),
+                step(signIn, loginBox('admin', 'changeme'), make('p', 'in-note', 'You can change both in the <code>.env</code> file.')),
+                step('Go to <b>Admin</b>, add a model and an agent, and start chatting. Code changes in <code>agent/src</code> load by themselves.'),
+            ] : [
+                step('Make a new folder and save this file in it. The passwords in it were just created in your browser.',
+                    codeBox('docker-compose.yml', buildCompose(models === 'ollama'), 'docker-compose.yml')),
+                step('Open a terminal in that folder and start DogeClaw:', codeBox('Terminal', 'docker compose up -d')),
+                step(signIn, loginBox('admin', secrets.web), make('p', 'in-note', 'On a server, use its address instead of localhost.')),
+                models === 'ollama'
+                    ? step('Go to <b>Admin</b>, add an Ollama model and an agent, and start chatting.',
+                        make('p', 'in-note', 'On Linux, start Ollama with <code>OLLAMA_HOST=0.0.0.0</code> so DogeClaw can reach it.'))
+                    : step('Get an API key from <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a> or <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Then go to <b>Admin</b>, add a model with that key and an agent, and start chatting.'),
+            ];
+            $('result').replaceChildren(...steps);
+            goTo('step-result');
+        }
+
+        for (const button of document.querySelectorAll('[data-method]')) {
+            button.addEventListener('click', () => {
+                method = button.dataset.method;
+                if (method === 'image') goTo('step-models');
+                else showResult(null);
+            });
+        }
+
+        for (const button of document.querySelectorAll('[data-models]')) {
+            button.addEventListener('click', () => showResult(button.dataset.models));
+        }
+
+        for (const back of document.querySelectorAll('[data-back]')) {
+            back.addEventListener('click', () => moveTo(trail.pop()));
+        }
+
+        showStep('step-method');
+    </script>
+</body>
+</html>
