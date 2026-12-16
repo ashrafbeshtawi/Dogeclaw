@@ -27,6 +27,7 @@ purges those rows before each run.
 | `helpers/cleanup.js` | Drops every `pw-*` row across all tables |
 | `helpers/ui.js` | Tab-open / modal / unique-name helpers |
 | `specs/auth.spec.js` | login/logout, auth gate |
+| `specs/install.spec.js` | public installer: landing button, image/source paths, generated compose file |
 | `specs/tabs.spec.js` | tab nav + hash routing |
 | `specs/models.spec.js` | model CRUD |
 | `specs/agents.spec.js` | agent CRUD + cross-tab dropdown |
