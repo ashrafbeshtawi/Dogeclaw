@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 let servers = [];
 mock.module('../src/db/mcpServers.js', { namedExports: { listEnabledServers: async () => servers } });
 
-const { McpManager } = await import('../src/mcp/client.js');
+const { McpManager, stdioEnv } = await import('../src/mcp/client.js');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -140,6 +140,26 @@ test('a "Not connected" error from a tool call drops the server', async () => {
   await sleep(40);
   assert.deepEqual(registry.list(), ['mcp_jira_search']);
   await manager.stop();
+});
+
+test('stdio servers get safe defaults plus their own env, no secrets', () => {
+  process.env.POSTGRES_USER = 'super';
+  process.env.POSTGRES_PASSWORD = 'pg-secret';
+  process.env.DOGECLAW_WEB_PASSWORD = 'web-secret';
+  process.env.DOGECLAW_WEB_SECRET = 'cookie-secret';
+  try {
+    const env = stdioEnv({ env: { JIRA_TOKEN: 't' } });
+    assert.equal(env.JIRA_TOKEN, 't');
+    assert.equal(env.PATH, process.env.PATH);
+    for (const key of Object.keys(env)) {
+      assert.ok(!/^(POSTGRES_|DOGECLAW_)/.test(key), `${key} leaked into the MCP server env`);
+    }
+  } finally {
+    delete process.env.POSTGRES_USER;
+    delete process.env.POSTGRES_PASSWORD;
+    delete process.env.DOGECLAW_WEB_PASSWORD;
+    delete process.env.DOGECLAW_WEB_SECRET;
+  }
 });
 
 test('refreshTools drops a server whose connection is closed', async () => {

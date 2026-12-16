@@ -1,5 +1,5 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { listEnabledServers } from '../db/mcpServers.js';
@@ -13,6 +13,13 @@ const CONNECT_TIMEOUT_MS = 20000;
 // delays; the last one repeats until it is back or the next admin reload.
 const RECONNECT_DELAYS_MS = [5000, 30000, 120000];
 
+// A stdio server gets the SDK's safe defaults (HOME, PATH, USER, ...) plus
+// its own configured env, never the agent's process env: that holds the
+// Postgres superuser login and the web password/secret.
+export function stdioEnv(def) {
+  return { ...getDefaultEnvironment(), ...(def.env || {}) };
+}
+
 // def: { transport: 'stdio'|'http', command/args/env | url/headers }
 function buildTransport(def) {
   if (def.transport === 'http') {
@@ -23,7 +30,7 @@ function buildTransport(def) {
   return new StdioClientTransport({
     command: def.command,
     args: def.args || [],
-    env: { ...process.env, ...(def.env || {}) },
+    env: stdioEnv(def),
   });
 }
 

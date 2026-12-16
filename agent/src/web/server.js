@@ -41,6 +41,8 @@ export function createWebServer(agent) {
 
   // --- Auth ---
   app.get('/login', (req, res) => res.sendFile(join(__dirname, 'public', 'login.html')));
+  // Public like the landing page that links to it: guides visitors through installing their own copy.
+  app.get('/install', (req, res) => res.sendFile(join(__dirname, 'public', 'install.html')));
 
   app.post('/api/login', (req, res) => {
     const { user, password } = req.body;
