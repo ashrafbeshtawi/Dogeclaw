@@ -2,7 +2,22 @@
 set -e
 
 # Ensure workspace directories exist
-mkdir -p /root/agent-workspace/{files,sessions,queues,logs}
+WORKSPACE="${DOGECLAW_WORKSPACE:-/root/agent-workspace}"
+mkdir -p "$WORKSPACE"/{files,sessions,queues,logs}
+
+# Shell commands run as an unprivileged user (DOGECLAW_COMMAND_USER, default
+# sandbox; empty or root = as the agent). It gets the files directory, which
+# is the commands' working directory, and may pass through the directories
+# above it, but nothing else of the workspace.
+COMMAND_USER="${DOGECLAW_COMMAND_USER-sandbox}"
+if [ -n "$COMMAND_USER" ] && [ "$COMMAND_USER" != root ] && id "$COMMAND_USER" > /dev/null 2>&1; then
+  dir="$WORKSPACE"
+  while [ "$dir" != / ]; do
+    chmod o+x "$dir"
+    dir=$(dirname "$dir")
+  done
+  chown -R "$COMMAND_USER": "$WORKSPACE/files"
+fi
 
 # Production deps are baked into the image (`npm ci` at build time — see
 # Dockerfile); the stamp file marks them, so a fresh container boots in

@@ -9,6 +9,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
   && rm -rf /var/lib/apt/lists/*
 
+# Unprivileged user the run_command tool runs shell commands as (see
+# agent/src/lib/commandUser.js): it can't read the agent's /proc/<pid>/environ
+# or root-only secret files. A high uid so it matches no host user that might
+# own bind-mounted secret files.
+RUN groupadd --gid 10001 sandbox \
+  && useradd --uid 10001 --gid sandbox --create-home --shell /bin/bash sandbox
+
 # Bake the agent source AND its production deps into the image. Installing at
 # boot instead meant every fresh container (prod deploys, CI) cold-installed
 # from the npm registry — 90s to 3.5+ min depending on registry weather, which
