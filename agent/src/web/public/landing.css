@@ -1,0 +1,32 @@
+/* Look shared by the public pages (landing at /login, installer at /install):
+   animated backdrop and the shining headline. Plain CSS on purpose: it only
+   uses theme variables from app.css, so it needs no Tailwind rebuild. */
+.lp-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.lp-glow { position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.55; }
+.lp-glow.a { width: 520px; height: 520px; left: -120px; top: -140px; background: rgb(220 38 38 / 0.35); animation: lp-drift-a 18s ease-in-out infinite alternate; }
+.lp-glow.b { width: 420px; height: 420px; right: -100px; bottom: -120px; background: rgb(220 38 38 / 0.25); animation: lp-drift-b 22s ease-in-out infinite alternate; }
+.lp-glow.c { width: 300px; height: 300px; left: 45%; top: 40%; background: rgb(251 146 60 / 0.12); animation: lp-drift-a 26s ease-in-out infinite alternate-reverse; }
+.lp-grid {
+    position: absolute; inset: -50%;
+    background-image:
+        linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+    background-size: 48px 48px;
+    transform: perspective(600px) rotateX(55deg);
+    mask-image: radial-gradient(ellipse at center, black 20%, transparent 65%);
+    animation: lp-grid 12s linear infinite;
+}
+.lp-ember { position: absolute; bottom: -10px; width: 4px; height: 4px; border-radius: 50%; background: var(--color-primary); box-shadow: 0 0 10px var(--color-primary); opacity: 0; animation: lp-rise linear infinite; }
+.lp-shine {
+    background: linear-gradient(100deg, #fff 0%, #fff 35%, var(--color-primary) 50%, #fb923c 60%, #fff 75%, #fff 100%);
+    background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: lp-shine 6s ease-in-out infinite;
+}
+@keyframes lp-drift-a { to { transform: translate(140px, 90px) scale(1.15); } }
+@keyframes lp-drift-b { to { transform: translate(-120px, -80px) scale(1.1); } }
+@keyframes lp-grid { from { background-position: 0 0; } to { background-position: 0 48px; } }
+@keyframes lp-rise { 0% { transform: translateY(0) scale(1); opacity: 0; } 10% { opacity: 0.9; } 100% { transform: translateY(-105vh) scale(0.3); opacity: 0; } }
+@keyframes lp-shine { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .lp-bg *, .lp-shine { animation: none !important; }
+}
