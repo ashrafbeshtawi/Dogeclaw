@@ -21,7 +21,7 @@ Then sign in at http://localhost:3000, open **Admin**, add a model and an agent,
 ## What you get
 
 - **Multi-agent**: each agent has its own prompt, model and skills
-- **Any model**: Ollama, OpenRouter or Google Gemini, chosen per agent
+- **Any model**: Ollama, OpenRouter, Requesty, Google Gemini or any OpenAI-compatible gateway (enter its base URL including `/v1`), chosen per agent
 - **Telegram**: several bots, with voice, photos and video. Each bot only answers the user ids on its **Allowed Users** list; an empty list means nobody. Ignored users are logged with their id, ready to copy in
 - **Tools**: shell, files, Postgres, web search, HTTP, and any MCP server
 - **Cron**: agents schedule their own recurring runs
