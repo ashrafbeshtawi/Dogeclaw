@@ -21,6 +21,7 @@ Then sign in at http://localhost:3000, open **Admin**, add a model and an agent,
 ## What you get
 
 - **Multi-agent**: each agent has its own prompt, model and skills
+- **Admin ("god") agent**: tick **Admin agent** in an agent's settings and it can inspect, create and edit the other agents, read their conversations, analyze their performance and message them (see below)
 - **Any model**: Ollama, OpenRouter or Google Gemini, chosen per agent
 - **Telegram**: several bots, with voice, photos and video. Each bot only answers the user ids on its **Allowed Users** list; an empty list means nobody. Ignored users are logged with their id, ready to copy in
 - **Tools**: shell, files, Postgres, web search, HTTP, and any MCP server
@@ -60,6 +61,16 @@ These are the exact names the model sees, so use them when a skill or system pro
 - `read_skill` / `create_skill` / `update_skill` / `delete_skill`: load skills on demand, and let the agent write and remove them (only when the agent DB URL is set)
 - MCP servers: their tools show up as `mcp_<server>_<tool>`
 
+Admin agents only:
+
+- `list_agents` / `list_models` / `get_agent`: inspect every agent: prompt, model, skills (with content), MCP servers, channels, cron jobs
+- `create_agent` / `update_agent`: create and edit non-admin agents
+- `get_agent_conversations`: read an agent's recent sessions and messages
+- `analyze_agent_performance`: message volume, unanswered messages, fallback replies, turn latency, tool calls and per-tool error rates, cron success over a time window (token usage and cost are not recorded)
+- `send_message_to_agent` / `relay_message`: talk to an agent, or pass a message from one agent to another; the recipient runs a normal turn in a dedicated `agent-<from>-to-<to>` session (visible in the chat UI) and its reply is returned
+
+Guard rails: only the operator can grant the admin flag; admin agents cannot create or edit admin agents (themselves included) and cannot delete agents; messaging is one level deep (no messaging yourself, other admins, or from a run that was itself triggered by an agent message); API keys, bot tokens and similar secrets are redacted from everything the tools return.
+
 ## Development
 
 ```bash
@@ -69,7 +80,7 @@ cp .env.example .env
 docker compose up -d      # http://localhost:3000, admin / changeme
 ```
 
-Code in `agent/src` reloads on save. `bin/` has shortcuts: `logs`, `shell`, `restart`, `build`, `install` and `seed` (starter agents and skills, plus a model and a Telegram bot when their keys are set in `.env`).
+Code in `agent/src` reloads on save. `bin/` has shortcuts: `logs`, `shell`, `restart`, `build`, `install` and `seed` (starter agents and skills including the `overseer` admin agent, plus a model and a Telegram bot when their keys are set in `.env`).
 
 - **Tests**: Playwright, see [tests/README.md](tests/README.md)
 - **Styles**: after changing page markup run `cd frontend && npm install && npm run build`; design notes are in [DESIGN.md](DESIGN.md)
