@@ -7,6 +7,11 @@ async function composeFile(page) {
   return page.locator('#result .in-code pre').first().textContent();
 }
 
+// Every value the compose file sets for one environment variable.
+function envValues(compose, name) {
+  return [...compose.matchAll(new RegExp(`${name}: "(\\w+)"`, 'g'))].map((match) => match[1]);
+}
+
 test('landing page button opens the installer', async ({ page }) => {
   await page.goto('/login');
   await page.click('.lp-actions a[href="/install"]');
@@ -27,13 +32,13 @@ test('ready-made with local models builds a compose file for Ollama', async ({ p
   expect(compose).toContain('DOGECLAW_OLLAMA_URL: "http://host.docker.internal:11434"');
   expect(compose).toContain('host.docker.internal:host-gateway');
 
-  // the sign-in box names the password that is in the compose file
-  const password = compose.match(/DOGECLAW_WEB_PASSWORD: "([0-9a-f]+)"/)[1];
-  await expect(page.locator('#result .in-login')).toContainText(password);
-  // postgres and the agent get the same generated DB password
-  const dbPasswords = compose.match(/POSTGRES_PASSWORD: "[0-9a-f]+"/g);
-  expect(dbPasswords).toHaveLength(2);
-  expect(dbPasswords[0]).toBe(dbPasswords[1]);
+  // the sign-in box shows the web login that is in the compose file
+  const [webLogin] = envValues(compose, 'DOGECLAW_WEB_PASSWORD');
+  await expect(page.locator('#result .in-login')).toContainText(webLogin);
+  // postgres and the agent get the same generated database login
+  const dbLogins = envValues(compose, 'POSTGRES_PASSWORD');
+  expect(dbLogins).toHaveLength(2);
+  expect(dbLogins[0]).toBe(dbLogins[1]);
   // the file can be downloaded as well as copied
   await expect(page.locator('#result a[download="docker-compose.yml"]')).toBeVisible();
 });
