@@ -34,7 +34,7 @@ Environment variables of the `dogeclaw` container. Model API keys and Telegram b
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `DOGECLAW_WEB_USER` / `DOGECLAW_WEB_PASSWORD` | `admin` / `changeme` | Web UI login |
-| `DOGECLAW_WEB_SECRET` | none, set it | Session secret, e.g. `openssl rand -hex 32` |
+| `DOGECLAW_WEB_SECRET` | none, set it | Signs the login cookie, e.g. `openssl rand -hex 32`. Unset, shorter than 16 chars or a public default: a random secret is used per boot and logins do not survive a restart |
 | `POSTGRES_HOST` / `POSTGRES_PORT` | `postgres` / `5432` | Where the database runs |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `admin` / `changeme` / `dogeclaw` | Database login; migrations run with it on every start |
 | `DOGECLAW_PORT` | `3000` | HTTP port |
