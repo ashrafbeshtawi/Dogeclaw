@@ -16,18 +16,19 @@ logo (`agent/src/web/public/logo.png`, also the favicon) is front and center on
 login and the chat empty state. Accent color is an assertive red. A redesign
 can evolve the look, but the playful-dark-red identity is the brand.
 
-## The three surfaces
+## The surfaces
 
 | Page | File | Purpose |
 |---|---|---|
-| Login | `agent/src/web/public/login.html` | Centered card, logo, two fields, meme footer |
+| Login / landing | `agent/src/web/public/login.html` | Landing page: animated backdrop, hero pitch with an "Install DogeClaw yourself" button (primary gradient) and a "View on GitHub" button (GitHub dark colors), feature cards, and the login card (logo, two fields, meme footer) beside it; stacked card-first on mobile. Landing styles are plain CSS (`lp-*`) in the page's own `<style>`, so no Tailwind rebuild is needed |
+| Install | `agent/src/web/public/install.html` | Public step-by-step installer linked from the landing page's "Install DogeClaw yourself" button: pick ready-made image or source, then where the AI runs (cloud or Ollama), then numbered steps with a generated `docker-compose.yml` (download or copy) and the login. Plain CSS (`in-*`); the backdrop and headline shine are shared with the landing page in `landing.css` |
 | Chat | `agent/src/web/public/index.html` | Sidebar (logo, agent select, session list, admin/logout) + message pane + composer (attach, mic, textarea, send). Streams responses via SSE with a spinner/status row, collapsible "thinking" blocks, image/audio chips |
 | Admin | `agent/src/web/public/admin.html` | Top navbar, horizontal tab bar (Models, Agents, Skills, Channels, MCP, Search, Cron Jobs, Events, Settings), each tab a table + "＋ New" button opening a modal. Crons tab adds All/Active/Inactive sub-tabs with counts and a text filter |
 
-All three are **self-contained HTML files**: inline vanilla JS (no framework,
+All of them are **self-contained HTML files**: inline vanilla JS (no framework,
 no bundler, no imports), served statically by Express from
-`agent/src/web/public/` under `/static` (pages themselves at `/login`, `/`,
-`/admin`). There is no SPA router — the admin tab state lives in the URL hash
+`agent/src/web/public/` under `/static` (pages themselves at `/login`, `/install`,
+`/`, `/admin`). There is no SPA router — the admin tab state lives in the URL hash
 (`/admin#crons`).
 
 ## Tech stack and build
