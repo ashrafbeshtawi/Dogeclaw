@@ -22,7 +22,7 @@ Then sign in at http://localhost:3000, open **Admin**, add a model and an agent,
 
 - **Multi-agent**: each agent has its own prompt, model and skills
 - **Any model**: Ollama, OpenRouter or Google Gemini, chosen per agent
-- **Telegram**: several bots, with voice, photos and video
+- **Telegram**: several bots, with voice, photos and video. Each bot only answers the user ids on its **Allowed Users** list; an empty list means nobody. Ignored users are logged with their id, ready to copy in
 - **Tools**: shell, files, Postgres, web search, HTTP, and any MCP server
 - **Cron**: agents schedule their own recurring runs
 - **Web UI**: streaming chat that shows the model's thinking and tool calls
@@ -42,7 +42,23 @@ Environment variables of the `dogeclaw` container. Model API keys and Telegram b
 | `DOGECLAW_TELEGRAM_MODE` / `DOGECLAW_WEBHOOK_URL` | `polling` / none | Set `webhook` plus the public HTTPS address to get Telegram updates pushed |
 | `SENTRY_DSN` | none | Error reporting to Sentry or GlitchTip |
 
-The agent's `database` tool connects as a restricted `dogeclaw` Postgres role with the fixed password `dogeclaw-agent-pw`. To change it, run `ALTER ROLE dogeclaw WITH PASSWORD '…'` and update it in `agent/src/lib/databaseUrls.js` and `migrations/sql/V2__create_role.sql`, then build your own image.
+### Hardening
+
+The agent's `db_*` tools connect as a restricted `dogeclaw` Postgres role with the fixed password `dogeclaw-agent-pw`. To change it, run `ALTER ROLE dogeclaw WITH PASSWORD '…'` and update it in `agent/src/lib/databaseUrls.js` and `migrations/sql/V2__create_role.sql`, then build your own image.
+
+## Built-in tools
+
+These are the exact names the model sees, so use them when a skill or system prompt refers to a tool. Update this list when a tool is added or renamed.
+
+- `run_command`: run shell commands in the container's workspace
+- `file_operation`: read, write, append, list and delete files in the workspace
+- `add_cron` / `list_crons` / `get_cron` / `remove_cron`: the agent manages its own scheduled runs
+- `db_list_tables` / `db_describe_table` / `db_run_sql`: Postgres through the restricted role (only when the agent DB URL is set)
+- `web_search` / `web_fetch`: search the web and read pages
+- `http_request`: raw HTTP calls for JSON/REST APIs
+- `search_history`: search the current conversation's full history
+- `read_skill` / `create_skill` / `update_skill` / `delete_skill`: load skills on demand, and let the agent write and remove them (only when the agent DB URL is set)
+- MCP servers: their tools show up as `mcp_<server>_<tool>`
 
 ## Development
 
